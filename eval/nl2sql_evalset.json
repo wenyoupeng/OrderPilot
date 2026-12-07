@@ -1,0 +1,92 @@
+[
+  {
+    "id": "easy-01",
+    "difficulty": "easy",
+    "question": "华东大区有哪些客户?",
+    "gold_sql": "SELECT name, level FROM customers WHERE region = '华东'"
+  },
+  {
+    "id": "easy-02",
+    "difficulty": "easy",
+    "question": "所有A级客户的名字",
+    "gold_sql": "SELECT name FROM customers WHERE level = 'A'"
+  },
+  {
+    "id": "easy-03",
+    "difficulty": "easy",
+    "question": "变频器品类有哪些产品?",
+    "gold_sql": "SELECT name, list_price FROM products WHERE category = '变频器'"
+  },
+  {
+    "id": "easy-04",
+    "difficulty": "easy",
+    "question": "状态为 Created 的订单有哪些?",
+    "gold_sql": "SELECT order_no, total_amount FROM orders WHERE status = 'Created'"
+  },
+  {
+    "id": "easy-05",
+    "difficulty": "easy",
+    "question": "有多少个客户?",
+    "gold_sql": "SELECT COUNT(*) AS cnt FROM customers"
+  },
+  {
+    "id": "medium-01",
+    "difficulty": "medium",
+    "question": "各客户的信用可用额度是多少?",
+    "gold_sql": "SELECT c.name, (ca.credit_limit - ca.credit_used - ca.frozen_amount) AS available FROM credit_accounts ca JOIN customers c ON c.id = ca.customer_id"
+  },
+  {
+    "id": "medium-02",
+    "difficulty": "medium",
+    "question": "哪些客户的信用账户被冻结了?",
+    "gold_sql": "SELECT c.name FROM credit_accounts ca JOIN customers c ON c.id = ca.customer_id WHERE ca.status = 'Frozen'"
+  },
+  {
+    "id": "medium-03",
+    "difficulty": "medium",
+    "question": "订单总金额最高的前三个订单",
+    "gold_sql": "SELECT order_no, total_amount FROM orders ORDER BY total_amount DESC LIMIT 3"
+  },
+  {
+    "id": "medium-04",
+    "difficulty": "medium",
+    "question": "目前有物流异常的发货单有哪些?",
+    "gold_sql": "SELECT tracking_no, carrier FROM shipments WHERE status = 'Exception'"
+  },
+  {
+    "id": "medium-05",
+    "difficulty": "medium",
+    "question": "每个大区的客户数量是多少?",
+    "gold_sql": "SELECT region, COUNT(*) AS cnt FROM customers GROUP BY region"
+  },
+  {
+    "id": "medium-06",
+    "difficulty": "medium",
+    "question": "华东机电设备有限公司的订单有哪些?",
+    "gold_sql": "SELECT o.order_no, o.status, o.total_amount FROM orders o JOIN customers c ON c.id = o.customer_id WHERE c.name LIKE '%华东机电%'"
+  },
+  {
+    "id": "hard-01",
+    "difficulty": "hard",
+    "question": "哪个产品的销售总金额最高?",
+    "gold_sql": "SELECT p.name, SUM(l.quantity * l.unit_price) AS revenue FROM order_lines l JOIN products p ON p.id = l.product_id GROUP BY p.name ORDER BY revenue DESC LIMIT 1"
+  },
+  {
+    "id": "hard-02",
+    "difficulty": "hard",
+    "question": "已签收订单中每个客户的总消费金额排名",
+    "gold_sql": "SELECT c.name, SUM(o.total_amount) AS total FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.status = 'Delivered' GROUP BY c.name ORDER BY total DESC"
+  },
+  {
+    "id": "hard-03",
+    "difficulty": "hard",
+    "question": "可用额度不足10万的客户有哪些?",
+    "gold_sql": "SELECT c.name FROM credit_accounts ca JOIN customers c ON c.id = ca.customer_id WHERE (ca.credit_limit - ca.credit_used - ca.frozen_amount) < 100000"
+  },
+  {
+    "id": "hard-04",
+    "difficulty": "hard",
+    "question": "SO-2024-0003 订单的最新物流状态是什么?",
+    "gold_sql": "SELECT e.location, e.description, e.occurred_at FROM shipment_events e JOIN shipments s ON s.id = e.shipment_id JOIN orders o ON o.id = s.order_id WHERE o.order_no = 'SO-2024-0003' ORDER BY e.occurred_at DESC LIMIT 1"
+  }
+]

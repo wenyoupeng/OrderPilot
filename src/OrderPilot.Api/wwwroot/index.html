@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>OrderPilot · 订单管理智能体</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #171a21;
+    --border: #262b36;
+    --accent: #4f8cff;
+    --text: #e6e9ef;
+    --muted: #8b93a3;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+  header { padding: 20px 32px; border-bottom: 1px solid var(--border); display: flex; align-items: baseline; gap: 12px; }
+  header h1 { font-size: 20px; font-weight: 600; }
+  header span { color: var(--muted); font-size: 13px; }
+  main { flex: 1; max-width: 880px; width: 100%; margin: 0 auto; padding: 24px 20px 120px; }
+  .suggestions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+  .suggestions button { background: var(--panel); color: var(--muted); border: 1px solid var(--border); border-radius: 16px; padding: 6px 14px; font-size: 13px; cursor: pointer; transition: all .15s; }
+  .suggestions button:hover { color: var(--text); border-color: var(--accent); }
+  .message { margin-bottom: 18px; }
+  .message .bubble { border-radius: 12px; padding: 12px 16px; line-height: 1.7; font-size: 14px; white-space: pre-wrap; }
+  .message.user .bubble { background: var(--accent); color: #fff; margin-left: 60px; }
+  .message.assistant .bubble { background: var(--panel); border: 1px solid var(--border); margin-right: 60px; }
+  .sql-block { margin-top: 10px; background: #0a0c10; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font-family: ui-monospace, "Cascadia Code", monospace; font-size: 12.5px; color: #7ee0a3; overflow-x: auto; }
+  .sql-block .label { color: var(--muted); font-size: 11px; display: block; margin-bottom: 4px; font-family: inherit; }
+  details.trace { margin-top: 8px; font-size: 12px; color: var(--muted); }
+  details.trace summary { cursor: pointer; }
+  details.trace li { margin: 4px 0 4px 18px; }
+  details.trace .stage { color: var(--accent); font-family: ui-monospace, monospace; }
+  .input-bar { position: fixed; bottom: 0; left: 0; right: 0; background: var(--bg); border-top: 1px solid var(--border); padding: 16px; }
+  .input-bar .inner { max-width: 880px; margin: 0 auto; display: flex; gap: 10px; }
+  .input-bar input { flex: 1; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px; color: var(--text); font-size: 14px; outline: none; }
+  .input-bar input:focus { border-color: var(--accent); }
+  .input-bar button { background: var(--accent); color: #fff; border: none; border-radius: 10px; padding: 0 24px; font-size: 14px; cursor: pointer; }
+  .input-bar button:disabled { opacity: .5; cursor: not-allowed; }
+  .thinking { color: var(--muted); font-size: 13px; padding: 4px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>OrderPilot</h1>
+  <span>企业订单管理智能体 · NL2SQL 演示</span>
+</header>
+<main>
+  <div class="suggestions" id="suggestions"></div>
+  <div id="chat"></div>
+</main>
+<div class="input-bar">
+  <div class="inner">
+    <input id="input" placeholder="用自然语言查询订单、物流、信用额度…" autofocus />
+    <button id="send">发送</button>
+  </div>
+</div>
+<script>
+const examples = [
+  '各客户的信用额度和可用额度是多少?',
+  '现在有哪些物流异常件?',
+  '哪个产品销售额最高?',
+  '所有订单的状态和金额列表',
+  '最近的物流轨迹',
+  '有信用冻结的客户吗?'
+];
+const chat = document.getElementById('chat');
+const input = document.getElementById('input');
+const sendBtn = document.getElementById('send');
+const sug = document.getElementById('suggestions');
+
+examples.forEach(q => {
+  const b = document.createElement('button');
+  b.textContent = q;
+  b.onclick = () => { input.value = q; ask(); };
+  sug.appendChild(b);
+});
+
+function addMessage(role, html) {
+  const div = document.createElement('div');
+  div.className = 'message ' + role;
+  div.innerHTML = `<div class="bubble">${html}</div>`;
+  chat.appendChild(div);
+  window.scrollTo(0, document.body.scrollHeight);
+  return div;
+}
+
+function escapeHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+async function ask() {
+  const q = input.value.trim();
+  if (!q) return;
+  input.value = '';
+  sendBtn.disabled = true;
+  addMessage('user', escapeHtml(q));
+  const thinking = addMessage('assistant', '<span class="thinking">思考中…</span>');
+
+  try {
+    const res = await fetch('/api/query', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question: q })
+    });
+    const data = await res.json();
+    let html = escapeHtml(data.answer);
+    if (data.sql) {
+      html += `<div class="sql-block"><span class="label">生成的 SQL</span>${escapeHtml(data.sql)}</div>`;
+    }
+    if (data.trace && data.trace.length) {
+      html += `<details class="trace"><summary>管线执行轨迹(${data.trace.length} 步)</summary><ul>` +
+        data.trace.map(t => `<li><span class="stage">${t.stage}</span> — ${escapeHtml(t.detail)}</li>`).join('') +
+        '</ul></details>';
+    }
+    thinking.querySelector('.bubble').innerHTML = html;
+  } catch (e) {
+    thinking.querySelector('.bubble').innerHTML = '请求失败: ' + escapeHtml(String(e));
+  }
+  sendBtn.disabled = false;
+  input.focus();
+}
+
+sendBtn.onclick = ask;
+input.addEventListener('keydown', e => { if (e.key === 'Enter') ask(); });
+</script>
+</body>
+</html>

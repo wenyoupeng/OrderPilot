@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Restore
+        run: dotnet restore
+
+      # lint 门禁:构建即检查 —— TreatWarningsAsErrors + StyleCop + .editorconfig 全部生效,
+      # 任何代码风格/质量问题直接编译失败,无需额外 lint 步骤
+      - name: Build (lint enforced)
+        run: dotnet build --no-restore --configuration Release
+
+      - name: Unit tests
+        run: dotnet test tests/OrderPilot.UnitTests --no-build --configuration Release
+
+      - name: Smoke test (Demo LLM end-to-end)
+        run: |
+          cd src/OrderPilot.Api
+          rm -f orderpilot.db
+          ASPNETCORE_URLS=http://localhost:5199 dotnet run --no-build &
+          for i in $(seq 1 30); do curl -sf http://localhost:5199/api/health && break || sleep 2; done
+          curl -sf -X POST http://localhost:5199/api/query \
+            -H 'Content-Type: application/json' \
+            -d '{"question":"各客户的信用额度?"}' | grep -q '"success":true'
+          echo "smoke test passed"

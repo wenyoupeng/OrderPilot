@@ -1,0 +1,112 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+[*.{yml,yaml,json}]
+indent_size = 2
+
+[*.{csproj,props,targets}]
+indent_size = 2
+
+[*.cs]
+# ---- 命名规范 ----
+dotnet_naming_rule.interfaces_must_be_pascal_case_with_i.severity = error
+dotnet_naming_rule.interfaces_must_be_pascal_case_with_i.symbols = interfaces
+dotnet_naming_rule.interfaces_must_be_pascal_case_with_i.style = interface_style
+dotnet_naming_symbols.interfaces.applicable_kinds = interface
+dotnet_naming_style.interface_style.required_prefix = I
+dotnet_naming_style.interface_style.capitalization = pascal_case
+
+dotnet_naming_rule.private_fields_must_be_camel_case_with_underscore.severity = warning
+dotnet_naming_rule.private_fields_must_be_camel_case_with_underscore.symbols = private_fields
+dotnet_naming_rule.private_fields_must_be_camel_case_with_underscore.style = underscore_camel_style
+dotnet_naming_symbols.private_fields.applicable_kinds = field
+dotnet_naming_symbols.private_fields.applicable_accessibilities = private
+dotnet_naming_style.underscore_camel_style.required_prefix = _
+dotnet_naming_style.underscore_camel_style.capitalization = camel_case
+
+dotnet_naming_rule.methods_must_be_pascal_case.severity = error
+dotnet_naming_rule.methods_must_be_pascal_case.symbols = methods
+dotnet_naming_rule.methods_must_be_pascal_case.style = pascal_style
+dotnet_naming_symbols.methods.applicable_kinds = method
+dotnet_naming_style.pascal_style.capitalization = pascal_case
+
+dotnet_naming_rule.async_methods_must_end_with_async.severity = warning
+dotnet_naming_rule.async_methods_must_end_with_async.symbols = async_methods
+dotnet_naming_rule.async_methods_must_end_with_async.style = async_suffix_style
+dotnet_naming_symbols.async_methods.applicable_kinds = method
+dotnet_naming_symbols.async_methods.required_modifiers = async
+dotnet_naming_style.async_suffix_style.required_suffix = Async
+dotnet_naming_style.async_suffix_style.capitalization = pascal_case
+
+# ---- 代码风格 ----
+csharp_style_var_for_built_in_types = false:warning
+csharp_style_var_when_type_is_apparent = true:suggestion
+csharp_style_var_elsewhere = false:suggestion
+dotnet_style_qualification_for_field = false:suggestion
+dotnet_style_qualification_for_property = false:suggestion
+dotnet_style_qualification_for_method = false:suggestion
+dotnet_style_qualification_for_event = false:suggestion
+dotnet_style_require_accessibility_modifiers = always:warning
+csharp_prefer_braces = true:warning
+dotnet_sort_system_directives_first = true
+csharp_using_directive_placement = outside_namespace:warning
+dotnet_style_readonly_field = true:warning
+csharp_style_prefer_null_check_over_type_check = true:suggestion
+dotnet_style_object_initializer = true:suggestion
+dotnet_style_collection_initializer = true:suggestion
+csharp_style_prefer_primary_constructors = false
+dotnet_code_quality_unused_parameters = all:warning
+
+# ---- 大括号与换行 ----
+csharp_new_line_before_open_brace = all
+csharp_new_line_before_else = true
+csharp_new_line_before_catch = true
+csharp_new_line_before_finally = true
+csharp_new_line_before_members_in_object_initializers = true
+csharp_new_line_before_members_in_anonymous_types = true
+csharp_indent_braces = false
+
+# ---- using 与命名空间 ----
+csharp_style_namespace_declarations = file_scoped:warning
+file_header_template = unset
+
+# ---- 诊断规则严重级别调整 ----
+# StyleCop: 文件头/文档类噪音规则关闭,保留其余为警告(配合 TreatWarningsAsErrors)
+dotnet_diagnostic.SA1633.severity = none    # 文件头
+dotnet_diagnostic.SA1600.severity = none    # 元素必须有文档(接口/领域层可酌情开启)
+dotnet_diagnostic.SA1602.severity = none    # 枚举项文档
+dotnet_diagnostic.SA1101.severity = none    # this. 前缀
+dotnet_diagnostic.SA1309.severity = none    # 字段禁止下划线开头(与上方命名规则冲突,以自定义规则为准)
+dotnet_diagnostic.SA0001.severity = none    # XML 注释分析
+dotnet_diagnostic.SA1200.severity = none    # using 位置(由 csharp_using_directive_placement 接管)
+dotnet_diagnostic.SA1629.severity = none    # 文档须句号结尾(中文项目误报)
+dotnet_diagnostic.SA1623.severity = none    # 属性文档须以 Gets/sets 开头(中文项目不适用)
+dotnet_diagnostic.SA1313.severity = none    # record 位置参数 PascalCase 是 .NET 社区标准,StyleCop 规则过时
+
+# 安全与质量类强制为错误
+dotnet_diagnostic.CA1031.severity = error   # 禁止捕获泛型 Exception
+dotnet_diagnostic.CA2007.severity = none    # ASP.NET Core 无同步上下文,ConfigureAwait 已无实际意义
+dotnet_diagnostic.CA1822.severity = warning # 可标记为 static
+dotnet_diagnostic.CA1054.severity = error   # URI 参数不应为 string
+dotnet_diagnostic.CA1055.severity = error
+dotnet_diagnostic.CA1056.severity = error
+dotnet_diagnostic.CA1303.severity = none    # 本地化字面量(中文项目噪音)
+dotnet_diagnostic.CA1707.severity = none    # 标识符下划线(测试方法常用)
+dotnet_diagnostic.CA1515.severity = none    # public class 可改 internal(模板代码噪音)
+
+# 测试项目放宽
+[tests/**.cs]
+dotnet_diagnostic.SA1600.severity = none
+dotnet_diagnostic.CA1707.severity = none
+dotnet_naming_rule.async_methods_must_end_with_async.severity = none
+
+# 生成代码豁免
+[**/obj/**.cs;**/bin/**.cs]
+generated_code = true
