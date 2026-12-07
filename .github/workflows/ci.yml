@@ -30,7 +30,7 @@ jobs:
         run: |
           cd src/OrderPilot.Api
           rm -f orderpilot.db
-          ASPNETCORE_URLS=http://localhost:5199 dotnet run --no-build &
+          ASPNETCORE_URLS=http://localhost:5199 dotnet bin/Release/net8.0/OrderPilot.Api.dll &
           for i in $(seq 1 30); do curl -sf http://localhost:5199/api/health && break || sleep 2; done
           curl -sf -X POST http://localhost:5199/api/query \
             -H 'Content-Type: application/json' \
