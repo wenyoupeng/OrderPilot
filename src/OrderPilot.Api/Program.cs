@@ -42,6 +42,13 @@ builder.Services.AddSwaggerGen();
 
 var app = builder.Build();
 
+// 支持反向代理子路径部署(如 https://host/orderpilot/),由配置注入,本地开发为空不影响
+var pathBase = app.Configuration.GetValue<string>("PathBase");
+if (!string.IsNullOrEmpty(pathBase))
+{
+    app.UsePathBase(pathBase);
+}
+
 app.UseSwagger();
 app.UseSwaggerUI();
 app.UseDefaultFiles();

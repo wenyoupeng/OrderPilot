@@ -99,7 +99,7 @@ async function ask() {
   const thinking = addMessage('assistant', '<span class="thinking">思考中…</span>');
 
   try {
-    const res = await fetch('/api/query', {
+    const res = await fetch('api/query', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ question: q })
