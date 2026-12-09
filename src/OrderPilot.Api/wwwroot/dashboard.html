@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>OrderPilot 指挥中心</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #050810; overflow: hidden; font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; color: #cfe3ff; }
+  #scene { position: fixed; inset: 0; }
+
+  .hud { position: fixed; z-index: 10; pointer-events: none; }
+  #title { top: 24px; left: 32px; }
+  #title h1 { font-size: 20px; font-weight: 600; letter-spacing: 2px; color: #e8f2ff; }
+  #title h1 span { color: #4f8cff; }
+  #title p { font-size: 12px; color: #5a7396; margin-top: 4px; letter-spacing: 1px; }
+
+  #stats { top: 24px; right: 32px; display: flex; gap: 12px; }
+  .stat-card { background: rgba(13, 25, 48, .72); border: 1px solid rgba(79, 140, 255, .25); border-radius: 8px; padding: 10px 18px; text-align: center; backdrop-filter: blur(6px); }
+  .stat-card .num { font-size: 24px; font-weight: 700; font-family: ui-monospace, monospace; }
+  .stat-card .label { font-size: 11px; color: #5a7396; margin-top: 2px; }
+  .stat-card.normal .num { color: #4f8cff; }
+  .stat-card.transit .num { color: #22d3ee; }
+  .stat-card.exception .num { color: #ff4d5e; }
+
+  #tooltip { position: fixed; z-index: 20; pointer-events: none; display: none; background: rgba(10, 20, 40, .92); border: 1px solid rgba(79, 140, 255, .4); border-radius: 8px; padding: 10px 14px; font-size: 12px; line-height: 1.8; backdrop-filter: blur(8px); min-width: 190px; }
+  #tooltip .name { font-size: 13px; font-weight: 600; color: #e8f2ff; margin-bottom: 2px; }
+  #tooltip .row { display: flex; justify-content: space-between; gap: 16px; color: #8ba3c7; }
+  #tooltip .row b { color: #cfe3ff; font-weight: 500; }
+
+  #nav { bottom: 24px; right: 32px; pointer-events: auto; }
+  #nav a { color: #8ba3c7; font-size: 13px; text-decoration: none; border: 1px solid rgba(79,140,255,.3); border-radius: 8px; padding: 8px 16px; background: rgba(13,25,48,.72); transition: all .15s; }
+  #nav a:hover { color: #fff; border-color: #4f8cff; }
+
+  #legend { bottom: 24px; left: 32px; font-size: 11px; color: #5a7396; line-height: 2; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+  #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 30; background: #050810; color: #5a7396; font-size: 14px; letter-spacing: 3px; transition: opacity .6s; }
+</style>
+</head>
+<body>
+<div id="scene"></div>
+<div id="loading">CONNECTING…</div>
+
+<div class="hud" id="title">
+  <h1>OrderPilot <span>·</span> 订单物流指挥中心</h1>
+  <p>REALTIME ORDER &amp; LOGISTICS COMMAND CENTER</p>
+</div>
+
+<div class="hud" id="stats">
+  <div class="stat-card normal"><div class="num" id="stat-orders">-</div><div class="label">有效订单</div></div>
+  <div class="stat-card transit"><div class="num" id="stat-transit">-</div><div class="label">在途运单</div></div>
+  <div class="stat-card exception"><div class="num" id="stat-exception">-</div><div class="label">异常件</div></div>
+</div>
+
+<div class="hud" id="legend">
+  <span class="dot" style="background:#22d3ee"></span>在途&nbsp;&nbsp;
+  <span class="dot" style="background:#34d399"></span>已签收&nbsp;&nbsp;
+  <span class="dot" style="background:#ff4d5e"></span>异常&nbsp;&nbsp;
+  <span class="dot" style="background:#fbbf24"></span>A级客户
+</div>
+
+<div class="hud" id="nav"><a href="./">← 返回 AI 对话</a></div>
+<div id="tooltip"></div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// ================= 场景基础 =================
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0x050810, 70, 170);
+
+const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 500);
+camera.position.set(0, 38, 52);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+document.getElementById('scene').appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.maxPolarAngle = Math.PI * 0.42;   // 限制俯仰,防止钻到沙盘下面穿帮
+controls.minDistance = 20;
+controls.maxDistance = 110;
+controls.enablePan = false;
+
+scene.add(new THREE.AmbientLight(0x445588, 1.4));
+const keyLight = new THREE.DirectionalLight(0x99aaff, 1.2);
+keyLight.position.set(30, 60, 20);
+scene.add(keyLight);
+
+// 经纬度投影:中国范围映射到沙盘平面
+function project(lng, lat) {
+  return new THREE.Vector3((lng - 112) * 2.1, 0, (29 - lat) * 2.4);
+}
+
+// ================= 沙盘底板 =================
+const board = new THREE.Group();
+scene.add(board);
+
+const plate = new THREE.Mesh(
+  new THREE.PlaneGeometry(64, 40),
+  new THREE.MeshBasicMaterial({ color: 0x0a1730, transparent: true, opacity: 0.9, side: THREE.DoubleSide })
+);
+plate.rotation.x = -Math.PI / 2;
+board.add(plate);
+
+const grid = new THREE.GridHelper(64, 40, 0x1e3f6e, 0x12264a);
+grid.scale.z = 40 / 64;
+board.add(grid);
+
+// 底板发光描边
+const edgeGeo = new THREE.BufferGeometry().setFromPoints([
+  new THREE.Vector3(-32, 0.05, -20), new THREE.Vector3(32, 0.05, -20),
+  new THREE.Vector3(32, 0.05, 20), new THREE.Vector3(-32, 0.05, 20),
+  new THREE.Vector3(-32, 0.05, -20),
+]);
+board.add(new THREE.Line(edgeGeo, new THREE.LineBasicMaterial({ color: 0x4f8cff, transparent: true, opacity: 0.7 })));
+
+// ================= 背景粒子 =================
+const starCount = 800;
+const starPositions = new Float32Array(starCount * 3);
+for (let i = 0; i < starCount; i++) {
+  starPositions[i * 3] = (Math.random() - 0.5) * 240;
+  starPositions[i * 3 + 1] = Math.random() * 90 - 10;
+  starPositions[i * 3 + 2] = (Math.random() - 0.5) * 240;
+}
+const starGeo = new THREE.BufferGeometry();
+starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({
+  color: 0x4f8cff, size: 0.35, transparent: true, opacity: 0.55, sizeAttenuation: true
+}));
+scene.add(stars);
+
+// ================= 数据渲染 =================
+const tooltip = document.getElementById('tooltip');
+const raycaster = new THREE.Raycaster();
+const mouse = new THREE.Vector2(-2, -2);
+const hoverables = [];
+const pulses = [];       // 飞线上的流动光点
+const exceptionPillars = [];
+
+function levelColor(level) {
+  return { A: 0xfbbf24, B: 0x4f8cff, C: 0x8899aa }[level] ?? 0x8899aa;
+}
+
+function arcColor(status) {
+  return { InTransit: 0x22d3ee, Delivered: 0x34d399, Exception: 0xff4d5e, Pending: 0x8899aa }[status] ?? 0x8899aa;
+}
+
+function makeTextSprite(text, color = '#cfe3ff') {
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  ctx.font = '600 40px "PingFang SC", "Microsoft YaHei", sans-serif';
+  const w = Math.ceil(ctx.measureText(text).width) + 20;
+  canvas.width = w; canvas.height = 56;
+  const c2 = canvas.getContext('2d');
+  c2.font = '600 40px "PingFang SC", "Microsoft YaHei", sans-serif';
+  c2.fillStyle = color;
+  c2.fillText(text, 10, 42);
+  const texture = new THREE.CanvasTexture(canvas);
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false }));
+  sprite.scale.set(w / 40, 56 / 40, 1);
+  return sprite;
+}
+
+async function loadData() {
+  const res = await fetch('api/dashboard');
+  return res.json();
+}
+
+function buildScene(data) {
+  // ---- 客户立柱 ----
+  const maxAmount = Math.max(...data.customers.map(c => c.totalAmount), 1);
+  for (const customer of data.customers) {
+    const pos = project(customer.lng, customer.lat);
+    const height = 2 + (customer.totalAmount / maxAmount) * 9;
+    const color = levelColor(customer.level);
+
+    const pillar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.55, 0.75, height, 6),
+      new THREE.MeshStandardMaterial({
+        color, emissive: color, emissiveIntensity: 0.45,
+        transparent: true, opacity: 0.9, metalness: 0.3, roughness: 0.4
+      })
+    );
+    pillar.position.set(pos.x, height / 2, pos.z);
+    pillar.userData = { type: 'customer', data: customer };
+    scene.add(pillar);
+    hoverables.push(pillar);
+
+    // 柱底光环
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.9, 1.25, 32),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.5, side: THREE.DoubleSide })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(pos.x, 0.06, pos.z);
+    scene.add(ring);
+
+    // 城市名标签
+    const label = makeTextSprite(customer.city);
+    label.position.set(pos.x, height + 1.6, pos.z);
+    scene.add(label);
+  }
+
+  // ---- 发货仓标记(上海) ----
+  const whPos = project(121.47, 31.23);
+  const warehouse = new THREE.Mesh(
+    new THREE.OctahedronGeometry(1.1),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.6 })
+  );
+  warehouse.position.set(whPos.x, 1.4, whPos.z);
+  scene.add(warehouse);
+  const whLabel = makeTextSprite('中心仓', '#ffffff');
+  whLabel.position.set(whPos.x + 2.6, 3.4, whPos.z);
+  scene.add(whLabel);
+
+  // ---- 物流飞线 ----
+  for (const shipment of data.shipments) {
+    const from = project(shipment.fromLng, shipment.fromLat);
+    const to = project(shipment.toLng, shipment.toLat);
+    if (from.distanceTo(to) < 0.5) { to.x += 1.5; to.z += 1.5; }  // 同城(上海)发货避免零长度
+
+    const mid = from.clone().lerp(to, 0.5);
+    mid.y = 6 + from.distanceTo(to) * 0.28;  // 抛物线高度随距离增加
+
+    const curve = new THREE.QuadraticBezierCurve3(
+      new THREE.Vector3(from.x, 0.8, from.z), mid, new THREE.Vector3(to.x, 0.8, to.z)
+    );
+
+    const color = arcColor(shipment.status);
+    const points = curve.getPoints(60);
+    const lineGeo = new THREE.BufferGeometry().setFromPoints(points);
+    const line = new THREE.Line(lineGeo, new THREE.LineBasicMaterial({
+      color, transparent: true, opacity: shipment.status === 'Exception' ? 0.95 : 0.55
+    }));
+    line.userData = { type: 'shipment', data: shipment };
+    scene.add(line);
+    hoverables.push(line);
+
+    // 流动光点(在途/异常才流动)
+    if (shipment.status === 'InTransit' || shipment.status === 'Exception') {
+      const pulse = new THREE.Mesh(
+        new THREE.SphereGeometry(0.32, 12, 12),
+        new THREE.MeshBasicMaterial({ color: 0xffffff })
+      );
+      const glow = new THREE.Mesh(
+        new THREE.SphereGeometry(0.55, 12, 12),
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.35 })
+      );
+      pulse.add(glow);
+      scene.add(pulse);
+      pulses.push({ mesh: pulse, curve, t: Math.random(), speed: 0.0018 + Math.random() * 0.001 });
+    }
+
+    // 异常件:终点红色粒子柱
+    if (shipment.status === 'Exception') {
+      const exPos = project(shipment.toLng, shipment.toLat);
+      const exPillar = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.25, 0.9, 14, 8, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0xff4d5e, transparent: true, opacity: 0.25, side: THREE.DoubleSide })
+      );
+      exPillar.position.set(exPos.x, 7, exPos.z);
+      scene.add(exPillar);
+      exceptionPillars.push(exPillar);
+    }
+  }
+
+  // ---- 统计牌 ----
+  animateNumber('stat-orders', data.stats.orderCount);
+  animateNumber('stat-transit', data.stats.inTransitCount);
+  animateNumber('stat-exception', data.stats.exceptionCount);
+}
+
+function animateNumber(id, target) {
+  const el = document.getElementById(id);
+  const start = performance.now();
+  function tick(now) {
+    const p = Math.min((now - start) / 900, 1);
+    el.textContent = Math.round(target * (1 - Math.pow(1 - p, 3)));
+    if (p < 1) requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+}
+
+// ================= 悬停拾取 =================
+addEventListener('pointermove', e => {
+  mouse.x = (e.clientX / innerWidth) * 2 - 1;
+  mouse.y = -(e.clientY / innerHeight) * 2 + 1;
+  tooltip.dataset.x = e.clientX;
+  tooltip.dataset.y = e.clientY;
+});
+
+function updateHover() {
+  raycaster.setFromCamera(mouse, camera);
+  const hits = raycaster.intersectObjects(hoverables, false);
+  if (hits.length === 0) {
+    tooltip.style.display = 'none';
+    document.body.style.cursor = 'default';
+    return;
+  }
+  document.body.style.cursor = 'pointer';
+  const { type, data } = hits[0].object.userData;
+  let html = '';
+  if (type === 'customer') {
+    html = `<div class="name">${data.name}</div>
+      <div class="row"><span>城市/等级</span><b>${data.city} · ${data.level}级</b></div>
+      <div class="row"><span>订单总额</span><b>¥${Number(data.totalAmount).toLocaleString()}</b></div>
+      <div class="row"><span>信用可用</span><b>¥${Number(data.availableCredit).toLocaleString()}</b></div>`;
+  } else {
+    const statusText = { InTransit: '在途', Delivered: '已签收', Exception: '异常', Pending: '待发货' }[data.status] ?? data.status;
+    html = `<div class="name">${data.trackingNo}</div>
+      <div class="row"><span>承运商</span><b>${data.carrier}</b></div>
+      <div class="row"><span>订单号</span><b>${data.orderNo}</b></div>
+      <div class="row"><span>状态</span><b>${statusText}</b></div>`;
+  }
+  tooltip.innerHTML = html;
+  tooltip.style.display = 'block';
+  tooltip.style.left = (Number(tooltip.dataset.x) + 16) + 'px';
+  tooltip.style.top = (Number(tooltip.dataset.y) + 12) + 'px';
+}
+
+// ================= 动画循环 =================
+const clock = new THREE.Clock();
+function animate() {
+  requestAnimationFrame(animate);
+  const t = clock.getElapsedTime();
+
+  for (const p of pulses) {
+    p.t = (p.t + p.speed) % 1;
+    p.mesh.position.copy(p.curve.getPoint(p.t));
+  }
+  for (const ep of exceptionPillars) {
+    ep.material.opacity = 0.15 + Math.abs(Math.sin(t * 2.2)) * 0.25;  // 异常柱脉冲闪烁
+  }
+  stars.rotation.y = t * 0.008;
+
+  updateHover();
+  controls.update();
+  renderer.render(scene, camera);
+}
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+// ================= 启动 =================
+try {
+  const data = await loadData();
+  buildScene(data);
+} catch (e) {
+  console.error('数据加载失败', e);
+} finally {
+  const loading = document.getElementById('loading');
+  loading.style.opacity = '0';
+  setTimeout(() => loading.remove(), 700);
+}
+animate();
+</script>
+</body>
+</html>

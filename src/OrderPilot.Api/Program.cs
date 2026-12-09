@@ -2,6 +2,7 @@ using OrderPilot.Agent.Linking;
 using OrderPilot.Agent.Pipeline;
 using OrderPilot.Agent.Validation;
 using OrderPilot.Api;
+using OrderPilot.Api.Dashboard;
 using OrderPilot.Application.Ports;
 using OrderPilot.Infrastructure.Llm;
 using OrderPilot.Infrastructure.Persistence;
@@ -66,6 +67,8 @@ app.MapPost("/api/query", async (QueryRequest request, Nl2SqlPipeline pipeline, 
 });
 
 app.MapGet("/api/schema", (ISchemaProvider provider) => Results.Ok(provider.GetTables()));
+
+app.MapGet("/api/dashboard", DashboardEndpoint.GetDashboard);
 
 app.MapGet("/api/health", () => Results.Ok(new { status = "healthy" }));
 
